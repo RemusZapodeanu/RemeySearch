@@ -59,7 +59,7 @@ bool g_allSelected;
 float g_scroll;  // long text slides left
 std::vector<Result> g_results;
 int g_selected;
-bool g_openWhenReady, g_revealWhenReady;  // Enter pressed before the results arrived
+bool g_openWhenReady, g_revealWhenReady, g_adminWhenReady;  // Enter pressed before the results arrived
 bool g_nothing;                           // the last search found nothing
 std::atomic<bool> g_autostart;            // as Task Scheduler last said
 std::mutex g_autostartLock;               // one schtasks run at a time
@@ -557,9 +557,30 @@ std::wstring AppProgram(const std::wstring &target) {
     return GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES ? std::wstring() : path;
 }
 
+// The verb of the item's own right-click menu, so Start menu entries work too. False when the item has no
+// such verb (a document, a folder, a setting, most Store apps); true also when the user refused the prompt.
+bool RunAsAdministrator(SHELLEXECUTEINFOW info, const std::wstring &target) {
+    // A bare name such as control.exe means the Windows one, never a file of that name on the desktop.
+    std::wstring path = target;
+    if (target.find_first_of(L"\\:") == std::wstring::npos) {
+        wchar_t system[MAX_PATH];
+        if (!GetSystemDirectoryW(system, MAX_PATH)) return false;
+        path = std::wstring(system) + L"\\" + target;
+    }
+    PIDLIST_ABSOLUTE item = nullptr;
+    if (FAILED(SHParseDisplayName(path.c_str(), nullptr, &item, 0, nullptr))) return false;
+    info.fMask |= SEE_MASK_INVOKEIDLIST | SEE_MASK_FLAG_NO_UI;
+    info.lpFile = nullptr;
+    info.lpIDList = item;
+    info.lpVerb = L"runas";
+    const bool done = ShellExecuteExW(&info) || GetLastError() == ERROR_CANCELLED;
+    CoTaskMemFree(item);
+    return done;
+}
+
 // On its own thread: the shell can take its time, above all when the processor is busy.
-void Launch(const Result &result, bool reveal) {
-    std::thread([result, reveal] {
+void Launch(const Result &result, bool reveal, bool admin) {
+    std::thread([result, reveal, admin] {
         (void)CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
         if (reveal) {
             const std::wstring path = result.kind == Kind::App ? AppProgram(result.target) : result.target;
@@ -576,18 +597,19 @@ void Launch(const Result &result, bool reveal) {
             info.lpFile = result.target.c_str();
             info.lpDirectory = folder.empty() ? nullptr : folder.c_str();
             info.nShow = SW_SHOWNORMAL;
-            ShellExecuteExW(&info);
+            if (!admin || !RunAsAdministrator(info, result.target)) ShellExecuteExW(&info);
         }
         CoUninitialize();
     }).detach();
 }
 
 // `asShown`: a row was clicked, so it is that one, even if newer results are on their way.
-void Open(bool reveal, bool asShown = false) {
+void Open(bool reveal, bool asShown = false, bool admin = false) {
     // Enter before the results of what was typed: wait for them, unless the highlight was moved onto a row.
     if (!asShown && !Current() && g_selected == 0) {
         g_openWhenReady = true;
         g_revealWhenReady = reveal;
+        g_adminWhenReady = admin;
         return;
     }
     if (g_selected >= static_cast<int>(g_results.size())) return;
@@ -602,7 +624,7 @@ void Open(bool reveal, bool asShown = false) {
         return;
     AllowSetForegroundWindow(ASFW_ANY);
     RememberLaunch(result.target);
-    Launch(result, reveal);
+    Launch(result, reveal, admin);
     Hide(false);
 }
 
@@ -682,7 +704,7 @@ void KeyDown(WPARAM key) {
     const bool control = Held(VK_CONTROL);
     switch (key) {
     case VK_ESCAPE: Hide(true); break;
-    case VK_RETURN: Open(control); break;
+    case VK_RETURN: Open(control, false, !control && Held(VK_SHIFT)); break;
     case VK_DOWN: Select(1); break;
     case VK_UP: Select(-1); break;
     case VK_TAB: Select(Held(VK_SHIFT) ? -1 : 1); break;
@@ -973,7 +995,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         Layout();
         if (g_openWhenReady) {
             g_openWhenReady = false;
-            Open(g_revealWhenReady);
+            Open(g_revealWhenReady, false, g_adminWhenReady);
         }
         return 0;
     }

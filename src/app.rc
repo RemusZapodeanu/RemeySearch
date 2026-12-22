@@ -6,8 +6,8 @@ IDI_APP ICON "..\\assets\\app.ico"
 1 24 "app.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,1,0,0
-PRODUCTVERSION 1,1,0,0
+FILEVERSION 1,2,0,0
+PRODUCTVERSION 1,2,0,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -17,7 +17,7 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Remey"
             VALUE "FileDescription", "RemeySearch"
-            VALUE "FileVersion", "1.1"
+            VALUE "FileVersion", "1.2"
             VALUE "OriginalFilename", "RemeySearch.exe"
             VALUE "ProductName", "RemeySearch"
             VALUE "LegalCopyright", "made by Remey"
