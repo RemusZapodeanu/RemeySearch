@@ -1,0 +1,30 @@
+#include <winver.h>
+#include "resource.h"
+
+IDI_APP ICON "..\\assets\\app.ico"
+
+1 24 "app.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Remey"
+            VALUE "FileDescription", "RemeySearch"
+            VALUE "FileVersion", "1.0"
+            VALUE "OriginalFilename", "RemeySearch.exe"
+            VALUE "ProductName", "RemeySearch"
+            VALUE "LegalCopyright", "made by Remey"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
