@@ -1,4 +1,4 @@
-// RemeySearch: a bar on Alt+Enter that finds apps, files, folders, images, Windows settings and does sums.
+// RemeySearch: a bar on Alt+Space or Alt+Enter that finds apps, files, folders, images, Windows settings and does sums.
 #define SECURITY_WIN32
 #include "common.h"
 
@@ -38,7 +38,7 @@ const int kShrink = 8;  // the backdrop is kept this many times smaller; blurred
 
 const UINT WM_TRAY = WM_APP + 1, WM_OPEN_REQUEST = WM_APP + 2, WM_QUIT_REQUEST = WM_APP + 3;
 const UINT WM_RESULTS = WM_APP + 4, WM_PICTURE = WM_APP + 5, WM_INDEXED = WM_APP + 6;
-const int kHotkey = 1;
+const int kHotkeySpace = 1, kHotkeyEnter = 2;
 const UINT_PTR kCaretTimer = 1;
 const ULONG_PTR kShowQuery = 0x52535131;  // WM_COPYDATA: open with this text
 
@@ -764,7 +764,7 @@ bool EnableAutostart() {
     const std::wstring xml =
         L"<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n"
         L"<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n"
-        L"<RegistrationInfo><Description>RemeySearch (Alt+Enter)</Description></RegistrationInfo>\r\n"
+        L"<RegistrationInfo><Description>RemeySearch (Alt+Space, Alt+Enter)</Description></RegistrationInfo>\r\n"
         L"<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + who + L"</UserId></LogonTrigger></Triggers>\r\n"
         L"<Principals><Principal id=\"Author\"><UserId>" + who + L"</UserId><LogonType>InteractiveToken</LogonType>"
         L"<RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n"
@@ -820,7 +820,7 @@ void AddTrayIcon() {
     data.uCallbackMessage = WM_TRAY;
     data.hIcon = static_cast<HICON>(LoadImageW(g_instance, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
                                                GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
-    wcscpy_s(data.szTip, L"RemeySearch (Alt+Enter)");
+    wcscpy_s(data.szTip, L"RemeySearch (Alt+Space, Alt+Enter)");
     Shell_NotifyIconW(NIM_ADD, &data);
 }
 
@@ -849,7 +849,7 @@ void ShowTrayMenu() {
     const bool autostart = g_autostart;
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
-    AppendMenuW(menu, MF_STRING, MENU_OPEN, L"Caută\tAlt+Enter");
+    AppendMenuW(menu, MF_STRING, MENU_OPEN, L"Caută\tAlt+Space");
     AppendMenuW(menu, MF_STRING | (autostart ? MF_CHECKED : 0), MENU_AUTOSTART, L"Pornește cu Windows");
     AppendMenuW(menu, MF_STRING, MENU_RESCAN, L"Reindexează fișierele");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -871,7 +871,15 @@ void ShowTrayMenu() {
 
 // ---------------------------------------------------------------- window
 
-bool RegisterSearchHotkey() { return RegisterHotKey(g_window, kHotkey, MOD_ALT | MOD_NOREPEAT, VK_RETURN) != FALSE; }
+// Either shortcut opens the bar. Returns what to tell the user if another program holds one, else null.
+const wchar_t *RegisterSearchHotkeys() {
+    const bool space = RegisterHotKey(g_window, kHotkeySpace, MOD_ALT | MOD_NOREPEAT, VK_SPACE) != FALSE;
+    const bool enter = RegisterHotKey(g_window, kHotkeyEnter, MOD_ALT | MOD_NOREPEAT, VK_RETURN) != FALSE;
+    if (space && enter) return nullptr;
+    if (space) return L"Alt+Enter e folosit de alt program. Alt+Space merge.";
+    if (enter) return L"Alt+Space e folosit de alt program. Alt+Enter merge.";
+    return L"Alt+Space și Alt+Enter sunt folosite de alt program.";
+}
 
 LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     if (message == g_taskbarCreated && g_taskbarCreated) {  // Explorer (re)started
@@ -895,7 +903,8 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         return 1;
 
     case WM_CHAR:
-        if (wParam >= 32 && wParam != 127 && g_shown) Insert(std::wstring(1, static_cast<wchar_t>(wParam)));
+        // A space cannot start a search: it is Space still held after Alt+Space was let go of.
+        if (wParam >= 32 && wParam != 127 && g_shown && !(wParam == L' ' && g_query.empty())) Insert(std::wstring(1, static_cast<wchar_t>(wParam)));
         return 0;
     case WM_KEYDOWN:
         if (g_shown) KeyDown(wParam);
@@ -990,8 +999,9 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
     }
     case WM_OPEN_REQUEST:  // the exe was started again: retry what may have failed at logon, and open
         AddTrayIcon();
-        UnregisterHotKey(window, kHotkey);
-        if (!RegisterSearchHotkey()) Notify(L"Alt+Enter e folosit de alt program.");
+        UnregisterHotKey(window, kHotkeySpace);
+        UnregisterHotKey(window, kHotkeyEnter);
+        if (const wchar_t *taken = RegisterSearchHotkeys()) Notify(taken);
         Show(L"");
         return 0;
     case WM_QUIT_REQUEST:
@@ -1126,13 +1136,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
     std::thread(SearchThread).detach();
 
     // The hotkey first: the tray call can stall while Explorer is still busy after logon.
-    const bool hotkey = RegisterSearchHotkey();
+    const wchar_t *taken = RegisterSearchHotkeys();
     const bool manual = wcscmp(argument, L"--startup") != 0;
     AddTrayIcon();
-    if (!hotkey)
-        Notify(L"Alt+Enter e folosit de alt program.");
+    if (taken)
+        Notify(taken);
     else if (manual && !show)
-        Notify(L"Pornit. Apasă Alt+Enter ca să cauți.");
+        Notify(L"Pornit. Apasă Alt+Space sau Alt+Enter ca să cauți.");
     StartIndex(g_window, WM_INDEXED);
     RefreshAutostart(manual);
     WarmUp();

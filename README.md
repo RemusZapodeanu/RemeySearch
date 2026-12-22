@@ -4,7 +4,7 @@
 
 **Windows Search is broken and I don't like it, so I made my own.**
 
-It often didn't find what I was looking for, and when my CPU was busy its panel opened empty and wouldn't load. RemeySearch is what I wanted instead: press **Alt+Enter**, a translucent bar slides in at the top of the screen, and you just type.
+It often didn't find what I was looking for, and when my CPU was busy its panel opened empty and wouldn't load. RemeySearch is what I wanted instead: press **Alt+Space** (or **Alt+Enter**), a translucent bar slides in at the top of the screen, and you just type.
 
 Blazing-fast, ultra-lightweight, native C++ / Win32. One ~444 KB exe, no runtime, no installer.
 
@@ -26,7 +26,7 @@ Figures measured on the author's PC (Ryzen 9 9950X); yours will vary. The 10 ms 
 
 | Key | What it does |
 | --- | --- |
-| Alt+Enter | open or close the bar |
+| Alt+Space or Alt+Enter | open or close the bar |
 | Up, Down, Tab | move through the results |
 | Enter | open (for a sum, copy the answer) |
 | Ctrl+Enter | show it in its folder |
@@ -42,7 +42,7 @@ Figures measured on the author's PC (Ryzen 9 9950X); yours will vary. The 10 ms 
 - It does not look inside the Windows folder (or `Windows.old`), the Recycle Bin and other system folders, `node_modules`, `.git`, `__pycache__`, any folder named `Recovery`, or the caches in AppData.
 - Windows settings come from a built-in list of the common ones, not every page.
 - In sums a comma is a decimal point, not a thousands separator.
-- It takes Alt+Enter for itself and you cannot change the shortcut, so other programs stop getting it (a new line in an Excel cell, Explorer's Properties, full screen in terminals, games and some players).
+- It takes Alt+Space and Alt+Enter for itself and you cannot change them, so other programs stop getting them (the window menu, a new line in an Excel cell, Explorer's Properties, full screen in terminals, games and some players).
 - The background blur is a picture taken as the bar opens, so it does not move.
 - The interface is in Romanian.
 
