@@ -35,9 +35,11 @@ const float kSlide = 16;   // how far it comes in from above
 const double kAnimationMs = 160;
 const float kMaxHeight = kInput + kListGap + 7 * kRow + kPreview + kFooter;
 const int kShrink = 8;  // the backdrop is kept this many times smaller; blurred, nobody can tell
+const float kMenuWidth = 236, kMenuHeight = 38;  // the right-click menu
 
 const UINT WM_TRAY = WM_APP + 1, WM_OPEN_REQUEST = WM_APP + 2, WM_QUIT_REQUEST = WM_APP + 3;
 const UINT WM_RESULTS = WM_APP + 4, WM_PICTURE = WM_APP + 5, WM_INDEXED = WM_APP + 6;
+const UINT WM_NO_LOCATION = WM_APP + 7;
 const int kHotkeySpace = 1, kHotkeyEnter = 2;
 const UINT_PTR kCaretTimer = 1;
 const ULONG_PTR kShowQuery = 0x52535131;  // WM_COPYDATA: open with this text
@@ -61,6 +63,10 @@ std::vector<Result> g_results;
 int g_selected;
 bool g_openWhenReady, g_revealWhenReady, g_adminWhenReady;  // Enter pressed before the results arrived
 bool g_nothing;                           // the last search found nothing
+bool g_menu, g_menuHot;                   // the right-click menu of the selected row; the pointer is on it
+float g_menuX, g_menuY;                   // where it was asked for
+bool g_menuEmpty;                         // there is nothing to show for that row
+unsigned g_menuSerial;                    // of the menu that is open
 std::atomic<bool> g_autostart;            // as Task Scheduler last said
 std::mutex g_autostartLock;               // one schtasks run at a time
 
@@ -377,6 +383,27 @@ void DrawList() {
     Text(L"made by Remey", g_rightFont, kWidth - 200, height - kFooter, kWidth - 16, height - 4, White(0.3f));
 }
 
+// Never taller than the window: it moves up instead.
+D2D1_RECT_F MenuRect() {
+    const float top = std::min(g_menuY, Height() - kMenuHeight - 4);
+    return D2D1::RectF(g_menuX, top, g_menuX + kMenuWidth, top + kMenuHeight);
+}
+
+void DrawMenu() {
+    if (!g_menu) return;
+    const D2D1_RECT_F r = MenuRect();
+    const bool usable = !g_menuEmpty;
+    Fill(r.left, r.top, r.right, r.bottom, Rgb(31, 27, 33), 9);
+    g_brush->SetColor(White(0.14f));
+    g_target->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(r.left + 0.5f, r.top + 0.5f, r.right - 0.5f, r.bottom - 0.5f), 9, 9),
+                                   g_brush);
+    if (usable && g_menuHot) Fill(r.left + 4, r.top + 4, r.right - 4, r.bottom - 4, Rgb(164, 34, 66, 0.55f), 6);
+    const float strength = usable ? 0.95f : 0.4f;
+    Text(L"\uE838", g_glyphFont, r.left + 6, r.top, r.left + 36, r.bottom, White(strength));
+    Text(usable ? L"Deschide locația" : L"Nu are locație", g_nameFont, r.left + 42, r.top, r.right - 8, r.bottom, White(strength));
+    if (usable) Text(L"Ctrl+Enter", g_rightFont, r.right - 90, r.top, r.right - 12, r.bottom, White(0.4f));
+}
+
 void Present(HDC dc) {
     RECT client;
     GetClientRect(g_window, &client);
@@ -396,6 +423,7 @@ void Render() {
     DrawGlass();
     DrawInput();
     DrawList();
+    DrawMenu();
     if (g_target->EndDraw() == D2DERR_RECREATE_TARGET) {
         g_brush->Release();
         g_target->Release();
@@ -455,6 +483,7 @@ void StartSearch() {
 }
 
 void QueryChanged() {
+    g_menu = false;
     g_selected = 0;
     g_openWhenReady = false;
     g_caretOn = true;
@@ -473,6 +502,7 @@ void QueryChanged() {
 void Hide(bool giveBackFocus) {
     if (!g_shown) return;
     g_shown = false;  // first: what follows sends messages that would otherwise re-enter
+    g_menu = false;
     g_animating = false;
     KillTimer(g_window, kCaretTimer);
     // Has to happen before hiding, while we still own the foreground.
@@ -544,15 +574,72 @@ void CopyText(const std::wstring &text) {
     if (!taken) GlobalFree(memory);
 }
 
-// Where an app's program is; empty when there is no such file.
-std::wstring AppProgram(const std::wstring &target) {
+// The values of one key in a Valve text file: "key"  "value", with \\ and \" escaped.
+std::vector<std::wstring> ValveValues(const std::wstring &file, const wchar_t *key) {
+    std::vector<std::wstring> values;
+    const HANDLE handle = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return values;
+    std::string bytes(262144, '\0');
+    DWORD read = 0;
+    if (!ReadFile(handle, &bytes[0], static_cast<DWORD>(bytes.size()), &read, nullptr)) read = 0;
+    CloseHandle(handle);
+    std::wstring text(read, L'\0');
+    text.resize(MultiByteToWideChar(CP_UTF8, 0, bytes.data(), static_cast<int>(read), &text[0], static_cast<int>(read)));
+    const std::wstring quoted = L"\"" + std::wstring(key) + L"\"";
+    for (size_t at = text.find(quoted); at != std::wstring::npos; at = text.find(quoted, at)) {
+        at = text.find(L'"', at + quoted.size());
+        if (at == std::wstring::npos) break;
+        std::wstring value;
+        for (at++; at < text.size() && text[at] != L'"'; at++) {
+            if (text[at] == L'\\' && at + 1 < text.size()) at++;
+            value += text[at];
+        }
+        values.push_back(value);
+    }
+    return values;
+}
+
+// Steam's Start menu entries are links, not files, so the game's folder comes from Steam's own lists.
+std::wstring SteamGameFolder(const std::wstring &id) {
+    if (id.empty() || id.find_first_not_of(L"0123456789") != std::wstring::npos) return {};
+    wchar_t steam[MAX_PATH];
+    DWORD size = sizeof steam;
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath", RRF_RT_REG_SZ, nullptr, steam, &size)) return {};
+    std::vector<std::wstring> libraries = ValveValues(std::wstring(steam) + L"\\steamapps\\libraryfolders.vdf", L"path");
+    libraries.insert(libraries.begin(), steam);
+    for (std::wstring library : libraries) {
+        std::replace(library.begin(), library.end(), L'/', L'\\');
+        for (const std::wstring &name : ValveValues(library + L"\\steamapps\\appmanifest_" + id + L".acf", L"installdir")) {
+            const std::wstring folder = library + L"\\steamapps\\common\\" + name;
+            if (GetFileAttributesW(folder.c_str()) != INVALID_FILE_ATTRIBUTES) return folder;
+        }
+    }
+    return {};
+}
+
+// There is no folder to show for a setting, a sum or a Store app.
+bool MayHaveLocation(const Result &result) {
+    return IsFile(result.kind) || (result.kind == Kind::App && result.target.find(L'!') == std::wstring::npos);
+}
+
+// What "Deschide locația" shows for a result: empty for a setting, a sum, a Store app or a web link.
+// A trailing backslash means "go inside this folder" rather than "select it in its parent".
+// Asks the shell and the disk, which can be slow (a sleeping drive): never call it on the window's thread.
+std::wstring Location(const Result &result) {
+    if (!MayHaveLocation(result)) return {};
+    if (IsFile(result.kind)) return result.target;
     std::wstring path;
     IShellItem2 *item = nullptr;
-    if (SUCCEEDED(SHCreateItemFromParsingName(target.c_str(), nullptr, IID_PPV_ARGS(&item)))) {
+    if (SUCCEEDED(SHCreateItemFromParsingName(result.target.c_str(), nullptr, IID_PPV_ARGS(&item)))) {
         PWSTR found = nullptr;
         if (SUCCEEDED(item->GetString(PKEY_Link_TargetParsingPath, &found))) path = found;
         CoTaskMemFree(found);
         item->Release();
+    }
+    const std::wstring steam = L"steam://rungameid/";
+    if (path.compare(0, steam.size(), steam) == 0) {
+        const std::wstring folder = SteamGameFolder(path.substr(steam.size()));
+        return folder.empty() ? folder : folder + L"\\";
     }
     return GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES ? std::wstring() : path;
 }
@@ -582,22 +669,23 @@ bool RunAsAdministrator(SHELLEXECUTEINFOW info, const std::wstring &target) {
 void Launch(const Result &result, bool reveal, bool admin) {
     std::thread([result, reveal, admin] {
         (void)CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-        if (reveal) {
-            const std::wstring path = result.kind == Kind::App ? AppProgram(result.target) : result.target;
+        const std::wstring show = reveal ? Location(result) : std::wstring();
+        if (reveal && (show.empty() || show.back() != L'\\')) {
             PIDLIST_ABSOLUTE item = nullptr;
-            if (!path.empty() && SUCCEEDED(SHParseDisplayName(path.c_str(), nullptr, &item, 0, nullptr))) {
+            if (!show.empty() && SUCCEEDED(SHParseDisplayName(show.c_str(), nullptr, &item, 0, nullptr))) {
                 SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
                 CoTaskMemFree(item);
             }
         } else {
+            const std::wstring &target = reveal ? show : result.target;
             const std::wstring folder =
-                IsFile(result.kind) ? result.target.substr(0, result.target.find_last_of(L'\\') + 1) : std::wstring();
+                !reveal && IsFile(result.kind) ? target.substr(0, target.find_last_of(L'\\') + 1) : std::wstring();
             SHELLEXECUTEINFOW info = {sizeof info};
             info.fMask = SEE_MASK_NOASYNC;
-            info.lpFile = result.target.c_str();
+            info.lpFile = target.c_str();
             info.lpDirectory = folder.empty() ? nullptr : folder.c_str();
             info.nShow = SW_SHOWNORMAL;
-            if (!admin || !RunAsAdministrator(info, result.target)) ShellExecuteExW(&info);
+            if (!admin || !RunAsAdministrator(info, target)) ShellExecuteExW(&info);
         }
         CoUninitialize();
     }).detach();
@@ -619,13 +707,47 @@ void Open(bool reveal, bool asShown = false, bool admin = false) {
         Hide(true);
         return;
     }
-    // There is no folder to show for a setting or a Store app.
-    if (reveal && (result.kind == Kind::Setting || (result.kind == Kind::App && result.target.find(L'!') != std::wstring::npos)))
-        return;
+    if (reveal && !MayHaveLocation(result)) return;
     AllowSetForegroundWindow(ASFW_ANY);
     RememberLaunch(result.target);
     Launch(result, reveal, admin);
     Hide(false);
+}
+
+void CloseMenu() {
+    if (!g_menu) return;
+    g_menu = false;
+    Render();
+}
+
+// The right-click menu of a row, at the pointer (client pixels).
+void OpenMenu(int row, int x, int y) {
+    const Result result = g_results[row];
+    g_selected = row;
+    g_menu = true;
+    g_menuHot = false;
+    g_menuEmpty = !MayHaveLocation(result);
+    g_menuX = std::clamp(x * 96.0f / g_dpi, 8.0f, kWidth - kMenuWidth - 8);
+    g_menuY = std::max(y * 96.0f / g_dpi, kInput + 2);
+    const unsigned serial = ++g_menuSerial;
+    Layout();
+    if (g_menuEmpty || result.kind != Kind::App) return;
+    // Some apps turn out to have no folder (a web link, a game no longer installed): grey the entry then.
+    std::thread([result, serial] {
+        (void)CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+        if (Location(result).empty()) PostMessageW(g_window, WM_NO_LOCATION, serial, 0);
+        CoUninitialize();
+    }).detach();
+}
+
+bool OnMenu(int x, int y) {
+    const D2D1_RECT_F r = MenuRect();
+    const float unitsX = x * 96.0f / g_dpi, unitsY = y * 96.0f / g_dpi;
+    return unitsX >= r.left && unitsX < r.right && unitsY >= r.top && unitsY < r.bottom;
+}
+
+void RevealFromMenu() {
+    if (!g_menuEmpty) Open(true, true);
 }
 
 // ---------------------------------------------------------------- typing
@@ -701,6 +823,14 @@ void Paste() {
 }
 
 void KeyDown(WPARAM key) {
+    if (g_menu && key != VK_SHIFT && key != VK_CONTROL && key != VK_MENU) {
+        if (key == VK_RETURN) {
+            RevealFromMenu();
+            return;
+        }
+        CloseMenu();
+        if (key == VK_ESCAPE) return;  // the first Esc only closes the menu
+    }
     const bool control = Held(VK_CONTROL);
     switch (key) {
     case VK_ESCAPE: Hide(true); break;
@@ -739,6 +869,13 @@ int RowAt(int y) {
     if (units < 0) return -1;
     const int row = static_cast<int>(units / kRow);
     return row < static_cast<int>(g_results.size()) ? row : -1;
+}
+
+// Like RowAt, but the picture under the list stands for the selected row.
+int ClickedAt(int y) {
+    const int row = RowAt(y);
+    if (row >= 0) return row;
+    return ShowsPreview() && y * 96.0f / g_dpi > kInput + kListGap + g_results.size() * kRow ? g_selected : -1;
 }
 
 // ---------------------------------------------------------------- start with Windows (Task Scheduler)
@@ -942,6 +1079,14 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         GetCursorPos(&pointer);
         if (pointer.x == g_pointer.x && pointer.y == g_pointer.y) return 0;
         g_pointer = pointer;
+        if (g_menu) {  // the selection stays put under an open menu
+            const bool hot = OnMenu(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+            if (hot != g_menuHot) {
+                g_menuHot = hot;
+                Render();
+            }
+            return 0;
+        }
         const int row = RowAt(GET_Y_LPARAM(lParam));
         if (row >= 0 && row != g_selected) {
             g_selected = row;
@@ -950,14 +1095,30 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         return 0;
     }
     case WM_LBUTTONUP: {
-        const int y = GET_Y_LPARAM(lParam);
-        const int row = RowAt(y);
+        if (g_menu) {  // a click beside the menu only closes it
+            if (OnMenu(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)))
+                RevealFromMenu();
+            else
+                CloseMenu();
+            return 0;
+        }
+        const int row = ClickedAt(GET_Y_LPARAM(lParam));
         if (row >= 0) {
             g_selected = row;
             Open(Held(VK_CONTROL), true);
-        } else if (ShowsPreview() && y * 96.0f / g_dpi > kInput + kListGap + g_results.size() * kRow) {
-            Open(Held(VK_CONTROL), true);
         }
+        return 0;
+    }
+    case WM_RBUTTONUP: {
+        if (g_menu && OnMenu(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam))) {  // as in Windows menus, this picks it too
+            RevealFromMenu();
+            return 0;
+        }
+        const int row = ClickedAt(GET_Y_LPARAM(lParam));
+        if (row >= 0)
+            OpenMenu(row, GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+        else
+            CloseMenu();
         return 0;
     }
 
@@ -980,8 +1141,10 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
 
     case WM_RESULTS: {
         // A highlight that was moved stays on the same item.
-        const std::wstring kept =
-            g_selected > 0 && g_selected < static_cast<int>(g_results.size()) ? g_results[g_selected].target : std::wstring();
+        // So does the row an open menu belongs to; if that one is gone, the menu goes too.
+        const std::wstring kept = (g_selected > 0 || g_menu) && g_selected < static_cast<int>(g_results.size())
+                                      ? g_results[g_selected].target
+                                      : std::wstring();
         {
             std::lock_guard<std::mutex> held(g_searchLock);
             if (!g_shown || g_searchDone != g_generation.load() || g_searchDone == g_resultsFor) return 0;
@@ -990,8 +1153,13 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         }
         g_nothing = g_results.empty();
         g_selected = 0;
+        bool found = false;
         for (int i = 0; !kept.empty() && i < static_cast<int>(g_results.size()); i++)
-            if (g_results[i].target == kept) g_selected = i;
+            if (g_results[i].target == kept) {
+                g_selected = i;
+                found = true;
+            }
+        if (!found) g_menu = false;
         Layout();
         if (g_openWhenReady) {
             g_openWhenReady = false;
@@ -1001,6 +1169,12 @@ LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
     }
     case WM_PICTURE:
         Render();
+        return 0;
+    case WM_NO_LOCATION:
+        if (g_menu && wParam == g_menuSerial) {
+            g_menuEmpty = true;
+            Render();
+        }
         return 0;
     case WM_INDEXED:
         if (g_shown && HasText() && !g_openWhenReady) StartSearch();

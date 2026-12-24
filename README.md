@@ -6,7 +6,7 @@
 
 It often didn't find what I was looking for, and when my CPU was busy its panel opened empty and wouldn't load. RemeySearch is what I wanted instead: press **Alt+Space** (or **Alt+Enter**), a translucent bar slides in at the top of the screen, and you just type.
 
-Blazing-fast, ultra-lightweight, native C++ / Win32. One ~449 KB exe, no runtime, no installer.
+Blazing-fast, ultra-lightweight, native C++ / Win32. One ~462 KB exe, no runtime, no installer.
 
 **[Download the latest release](https://github.com/RemusZapodeanu/RemeySearch/releases/latest)**
 
@@ -29,7 +29,7 @@ Figures measured on the author's PC (Ryzen 9 9950X); yours will vary. The 10 ms 
 | Alt+Space or Alt+Enter | open or close the bar |
 | Up, Down, Tab | move through the results |
 | Enter | open (for a sum, copy the answer) |
-| Ctrl+Enter | show it in its folder |
+| Ctrl+Enter, or right click and **Deschide locația** | show it in its folder (a Steam game opens its game folder) |
 | Shift+Enter | run as administrator (opens normally when the item cannot) |
 | Ctrl+C | copy the selected path |
 | Esc, or a click outside | close |
@@ -38,7 +38,7 @@ Figures measured on the author's PC (Ryzen 9 9950X); yours will vary. The 10 ms 
 
 - It searches **names**, not what is inside files.
 - It shows the 7 best matches, with no scrolling: type more to narrow it down.
-- No right-click menu.
+- The right-click menu has one entry, **Deschide locația**. Settings, Store apps and web links have no folder to show.
 - No network shares or USB sticks. External USB hard drives and SSDs count as fixed drives, so they are indexed, and you may have to quit RemeySearch before Windows lets you eject one.
 - It does not look inside the Windows folder (or `Windows.old`), the Recycle Bin and other system folders, `node_modules`, `.git`, `__pycache__`, any folder named `Recovery`, or the caches in AppData.
 - Windows settings come from a built-in list of the common ones, not every page.
