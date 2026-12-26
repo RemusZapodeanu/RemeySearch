@@ -17,6 +17,7 @@ Blazing-fast, ultra-lightweight, native C++ / Win32. One ~462 KB exe, no runtime
 - **Apps, files, folders, images, Windows settings and quick sums** in one list, with real icons and a preview for pictures.
 - **Ranking that makes sense.** How well the name matches, how recently it changed, how close to the top of the drive it is and what you open often. Romanian and most common accents are ignored; apps also answer to initials (`vsc`) and forgive a typo.
 - **Smooth.** A translucent black bar with its own frosted glass and a quick slide-in.
+- **Taskbar too.** Over a full-screen game or video the taskbar comes up with the bar, as it does with Start.
 - **Light.** About 40-50 MB of private memory while idle, some 30 MB of it the index (more for a moment when it rescans the drives), and no CPU use to speak of while it waits.
 - **100% local.** No web results, no ads, no telemetry, no account.
 

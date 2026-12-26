@@ -508,12 +508,26 @@ void Hide(bool giveBackFocus) {
     // Has to happen before hiding, while we still own the foreground.
     if (giveBackFocus && GetForegroundWindow() == g_window && g_previous && IsWindowVisible(g_previous))
         SetForegroundWindow(g_previous);
+    SetWindowLongPtrW(g_window, GWLP_HWNDPARENT, 0);  // before hiding: an owned window hands the focus to its owner
     ShowWindow(g_window, SW_HIDE);
     ++g_generation;  // stops a search in progress
     g_results.clear();
     g_query.clear();
     g_caret = 0;
     ForgetPictures();
+}
+
+// The taskbar of this monitor, if a window that fills the screen is hiding it.
+HWND CoveredTaskbar(HMONITOR monitor) {
+    for (const wchar_t *kind : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"}) {
+        for (HWND tray = nullptr; (tray = FindWindowExW(nullptr, tray, kind, nullptr)) != nullptr;) {
+            RECT r;
+            if (MonitorFromWindow(tray, MONITOR_DEFAULTTONULL) != monitor || !GetWindowRect(tray, &r)) continue;
+            const POINT middle = {(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+            return GetAncestor(WindowFromPoint(middle), GA_ROOT) == tray ? nullptr : tray;
+        }
+    }
+    return nullptr;
 }
 
 void Show(const std::wstring &query) {
@@ -535,7 +549,12 @@ void Show(const std::wstring &query) {
     g_scroll = 0;
     g_results.clear();
     g_nothing = false;
-    if (!g_shown) CaptureBackdrop();  // before the bar itself is in the way
+    if (!g_shown) {
+        CaptureBackdrop();  // before the bar itself is in the way
+        // Start brings the taskbar up over a full-screen game or video, so the bar does too: while a taskbar owns
+        // it, Explorer keeps that taskbar in front. Only then, since owning ties our input to Explorer's.
+        SetWindowLongPtrW(g_window, GWLP_HWNDPARENT, reinterpret_cast<LONG_PTR>(CoveredTaskbar(monitor)));
+    }
     g_shown = true;
     SetLayeredWindowAttributes(g_window, 0, 0, LWA_ALPHA);
     SetWindowPos(g_window, HWND_TOPMOST, g_left, g_top - Px(kSlide), Px(kWidth), Px(kInput), SWP_SHOWWINDOW);
