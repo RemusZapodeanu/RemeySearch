@@ -23,7 +23,7 @@ struct Result {
 
 // ---- search.cpp
 
-std::wstring DataFolder();                          // %LOCALAPPDATA%\RemeySearch\ (created on demand)
+std::wstring DataFolder();                          // %LOCALAPPDATA%\Searchy\ (created on demand)
 void StartIndex(HWND notify, UINT indexedMessage);  // loads the saved list, then scans and watches
 void RequestRescan();
 void RefreshApps();  // re-reads the Start menu list in the background

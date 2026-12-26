@@ -1,5 +1,5 @@
 @echo off
-rem Builds RemeySearch.exe with the Visual Studio C++ tools.
+rem Builds Searchy.exe with the Visual Studio C++ tools.
 setlocal
 set "PATH=%PATH%;%ProgramFiles(x86)%\Microsoft Visual Studio\Installer"
 set "VS="
@@ -12,6 +12,6 @@ call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 cd /d "%~dp0"
 if not exist build mkdir build
 rem A running copy keeps the exe locked.
-if exist RemeySearch.exe "%~dp0RemeySearch.exe" --quit
+if exist Searchy.exe "%~dp0Searchy.exe" --quit
 rc /nologo /fo build\app.res src\app.rc || exit /b 1
-cl /nologo /utf-8 /std:c++17 /EHsc /W4 /O2 /GL /MT /DUNICODE /D_UNICODE /Fobuild\ src\main.cpp src\search.cpp src\media.cpp build\app.res /Fe:RemeySearch.exe /link /LTCG /SUBSYSTEM:WINDOWS /MANIFEST:NO user32.lib gdi32.lib shell32.lib ole32.lib uuid.lib shlwapi.lib shcore.lib dwmapi.lib d2d1.lib dwrite.lib windowscodecs.lib secur32.lib advapi32.lib || exit /b 1
+cl /nologo /utf-8 /std:c++17 /EHsc /W4 /O2 /GL /MT /DUNICODE /D_UNICODE /Fobuild\ src\main.cpp src\search.cpp src\media.cpp build\app.res /Fe:Searchy.exe /link /LTCG /SUBSYSTEM:WINDOWS /MANIFEST:NO user32.lib gdi32.lib shell32.lib ole32.lib uuid.lib shlwapi.lib shcore.lib dwmapi.lib d2d1.lib dwrite.lib windowscodecs.lib secur32.lib advapi32.lib || exit /b 1

@@ -848,7 +848,7 @@ std::wstring DataFolder() {
     std::wstring folder;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) folder = local;
     CoTaskMemFree(local);
-    folder += L"\\RemeySearch";
+    folder += L"\\Searchy";
     CreateDirectoryW(folder.c_str(), nullptr);
     return folder + L"\\";
 }

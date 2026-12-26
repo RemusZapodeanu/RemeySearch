@@ -1,4 +1,4 @@
-// RemeySearch: a bar on Alt+Space or Alt+Enter that finds apps, files, folders, images, Windows settings and does sums.
+// Searchy: a bar on Alt+Space or Alt+Enter that finds apps, files, folders, images, Windows settings and does sums.
 #define SECURITY_WIN32
 #include "common.h"
 
@@ -26,7 +26,7 @@
 
 namespace {
 
-const wchar_t kName[] = L"RemeySearch";
+const wchar_t kName[] = L"Searchy";
 
 // Sizes in 96-dpi units.
 const float kWidth = 640, kInput = 60, kRow = 48, kListGap = 6, kPreview = 214, kEmpty = 34, kFooter = 24;
@@ -918,8 +918,8 @@ DWORD RunSchtasks(const wchar_t *arguments) {
     return code;
 }
 
-bool IsAutostartEnabled() { return RunSchtasks(L"/query /tn RemeySearch") == 0; }
-bool DisableAutostart() { return RunSchtasks(L"/delete /tn RemeySearch /f") == 0; }
+bool IsAutostartEnabled() { return RunSchtasks(L"/query /tn Searchy") == 0; }
+bool DisableAutostart() { return RunSchtasks(L"/delete /tn Searchy /f") == 0; }
 
 std::wstring XmlEscape(const wchar_t *in) {
     std::wstring out;
@@ -942,7 +942,7 @@ bool EnableAutostart() {
     const std::wstring xml =
         L"<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n"
         L"<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n"
-        L"<RegistrationInfo><Description>RemeySearch (Alt+Space, Alt+Enter)</Description></RegistrationInfo>\r\n"
+        L"<RegistrationInfo><Description>Searchy (Alt+Space, Alt+Enter)</Description></RegistrationInfo>\r\n"
         L"<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + who + L"</UserId></LogonTrigger></Triggers>\r\n"
         L"<Principals><Principal id=\"Author\"><UserId>" + who + L"</UserId><LogonType>InteractiveToken</LogonType>"
         L"<RunLevel>LeastPrivilege</RunLevel></Principal></Principals>\r\n"
@@ -965,7 +965,7 @@ bool EnableAutostart() {
     bool ok = false;
     if (saved) {
         wchar_t arguments[MAX_PATH + 64];
-        _snwprintf_s(arguments, _TRUNCATE, L"/create /tn RemeySearch /xml \"%s\" /f", path);
+        _snwprintf_s(arguments, _TRUNCATE, L"/create /tn Searchy /xml \"%s\" /f", path);
         ok = RunSchtasks(arguments) == 0;
     }
     DeleteFileW(path);
@@ -998,7 +998,7 @@ void AddTrayIcon() {
     data.uCallbackMessage = WM_TRAY;
     data.hIcon = static_cast<HICON>(LoadImageW(g_instance, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
                                                GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
-    wcscpy_s(data.szTip, L"RemeySearch (Alt+Space, Alt+Enter)");
+    wcscpy_s(data.szTip, L"Searchy (Alt+Space, Alt+Enter)");
     Shell_NotifyIconW(NIM_ADD, &data);
 }
 
@@ -1325,7 +1325,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
 
     const bool quit = wcscmp(argument, L"--quit") == 0;
     const bool show = wcscmp(argument, L"--show") == 0 && __argc > 2;
-    HANDLE single = CreateMutexW(nullptr, FALSE, L"Local\\RemeySearch.single");
+    HANDLE single = CreateMutexW(nullptr, FALSE, L"Local\\Searchy.single");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {
         const HWND running = FindWindowW(kName, nullptr);
         if (!running) return 0;

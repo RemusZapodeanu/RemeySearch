@@ -1,14 +1,14 @@
-<p align="center"><img src="assets/icon.png" width="128" alt="RemeySearch icon"></p>
+<p align="center"><img src="assets/icon.png" width="128" alt="Searchy icon"></p>
 
-# RemeySearch
+# Searchy
 
 **Windows Search is broken and I don't like it, so I made my own.**
 
-It often didn't find what I was looking for, and when my CPU was busy its panel opened empty and wouldn't load. RemeySearch is what I wanted instead: press **Alt+Space** (or **Alt+Enter**), a translucent bar slides in at the top of the screen, and you just type.
+It often didn't find what I was looking for, and when my CPU was busy its panel opened empty and wouldn't load. Searchy is what I wanted instead: press **Alt+Space** (or **Alt+Enter**), a translucent bar slides in at the top of the screen, and you just type.
 
 Blazing-fast, ultra-lightweight, native C++ / Win32. One ~462 KB exe, no runtime, no installer.
 
-**[Download the latest release](https://github.com/RemusZapodeanu/RemeySearch/releases/latest)**
+**[Download the latest release](https://github.com/RemusZapodeanu/Searchy/releases/latest)**
 
 ## What you get
 
@@ -40,7 +40,7 @@ Figures measured on the author's PC (Ryzen 9 9950X); yours will vary. The 10 ms 
 - It searches **names**, not what is inside files.
 - It shows the 7 best matches, with no scrolling: type more to narrow it down.
 - The right-click menu has one entry, **Deschide locația**. Settings, Store apps and web links have no folder to show.
-- No network shares or USB sticks. External USB hard drives and SSDs count as fixed drives, so they are indexed, and you may have to quit RemeySearch before Windows lets you eject one.
+- No network shares or USB sticks. External USB hard drives and SSDs count as fixed drives, so they are indexed, and you may have to quit Searchy before Windows lets you eject one.
 - It does not look inside the Windows folder (or `Windows.old`), the Recycle Bin and other system folders, `node_modules`, `.git`, `__pycache__`, any folder named `Recovery`, or the caches in AppData.
 - Windows settings come from a built-in list of the common ones, not every page.
 - In sums a comma is a decimal point, not a thousands separator.
@@ -50,9 +50,9 @@ Figures measured on the author's PC (Ryzen 9 9950X); yours will vary. The 10 ms 
 
 ## Install
 
-Windows 11, 64-bit. Put `RemeySearch.exe` in a folder you will keep and run it. The first start reads your drives (about 15 seconds on the author's PC); later starts load the saved list almost at once.
+Windows 11, 64-bit. Put `Searchy.exe` in a folder you will keep and run it. The first start reads your drives (about 15 seconds on the author's PC); later starts load the saved list almost at once.
 
-To start it with Windows, right click the tray icon and tick **Pornește cu Windows**, or use `RemeySearch.exe --install` (`--uninstall` undoes it). The list and your launch history stay in `%LOCALAPPDATA%\RemeySearch`.
+To start it with Windows, right click the tray icon and tick **Pornește cu Windows**, or use `Searchy.exe --install` (`--uninstall` undoes it). The list and your launch history stay in `%LOCALAPPDATA%\Searchy`.
 
 The exe is not code-signed, so SmartScreen may warn on the first run.
 
@@ -64,6 +64,6 @@ Needs the Visual Studio C++ tools and a Windows SDK.
 build.cmd
 ```
 
-See also [RemeySnap](https://github.com/RemusZapodeanu/RemeySnap), my lightweight upgrade to the Snipping Tool.
+Part of [RemeyTools](https://github.com/RemusZapodeanu/RemeyTools), together with [QuickSnap](https://github.com/RemusZapodeanu/QuickSnap) and [Vitals](https://github.com/RemusZapodeanu/Vitals).
 
 made by Remey
